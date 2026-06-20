@@ -8,21 +8,23 @@ import 'package:calender_io/screens/home/home_screen.dart';
 import 'package:calender_io/screens/onboarding/onboarding_screen.dart';
 import 'package:calender_io/utils/app_theme.dart';
 import 'package:calender_io/utils/notification_service.dart';
-import 'package:calender_io/utils/background_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // 1. Init local notifications + permission
   await NotificationService().initialize();
-
-  // 2. Init WorkManager (background tasks survive app close)
-  await BackgroundService.initialize();
-
-  // 3. Show today's events notification immediately on every app open
-  await BackgroundService.registerDailySummary();
-
+  await _showTodaySummary();
   runApp(const CalenderApp());
+}
+
+Future<void> _showTodaySummary() async {
+  try {
+    final repo = EventRepository();
+    final all = await repo.getEvents();
+    final today = DateTime.now();
+    final todayEvents = repo.getEventsForDay(all, today)
+      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    await NotificationService().showDailySummary(todayEvents);
+  } catch (_) {}
 }
 
 class CalenderApp extends StatelessWidget {
@@ -33,7 +35,9 @@ class CalenderApp extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(create: (_) => ThemeBloc()..add(LoadTheme())),
-        BlocProvider(create: (_) => CalendarBloc(EventRepository())..add(LoadCalendar())),
+        BlocProvider(
+            create: (_) =>
+                CalendarBloc(EventRepository())..add(LoadCalendar())),
         BlocProvider(create: (_) => ProfileBloc()..add(LoadProfile())),
       ],
       child: BlocBuilder<ThemeBloc, ThemeState>(
@@ -48,12 +52,14 @@ class CalenderApp extends StatelessWidget {
             routes: {
               '/onboarding': (_) => const OnboardingScreen(),
               '/home': (_) => MultiBlocProvider(
-                providers: [
-                  BlocProvider.value(value: ctx.read<CalendarBloc>()),
-                  BlocProvider.value(value: ctx.read<ProfileBloc>()),
-                ],
-                child: const HomeScreen(),
-              ),
+                    providers: [
+                      BlocProvider.value(
+                          value: ctx.read<CalendarBloc>()),
+                      BlocProvider.value(
+                          value: ctx.read<ProfileBloc>()),
+                    ],
+                    child: const HomeScreen(),
+                  ),
             },
           );
         },
